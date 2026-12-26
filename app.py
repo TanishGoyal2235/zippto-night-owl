@@ -130,6 +130,7 @@ def add_dashboard(book):
         chart.add_data(Reference(sheet, min_col=column, min_row=1, max_row=sheet.max_row), titles_from_data=True)
         chart.set_categories(Reference(sheet, min_col=1, min_row=2, max_row=sheet.max_row))
         chart.x_axis.delete = chart.y_axis.delete = False
+        chart.x_axis.tickLblPos = "low"  # keep labels below negative bars
         series = chart.series[0]
         series.graphicalProperties.line.solidFill = "3B3A8F"
         if kind is LineChart:
