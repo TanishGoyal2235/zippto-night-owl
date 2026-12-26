@@ -1,0 +1,4 @@
+method,daily_mape_pct,worst_weekly_error_pct
+Same as last week,4.375519848546927,2.798191068400226
+"Last 4 weeks average, by weekday",3.296374102978271,2.7123633305298567
+"Linear trend, by weekday",5.222361094632486,6.636255622568318
