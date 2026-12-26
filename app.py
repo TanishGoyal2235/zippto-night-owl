@@ -1,6 +1,7 @@
 """Zippto night delivery dashboard. Run: streamlit run app.py"""
 from pathlib import Path
 import datetime
+import altair as alt
 import pandas as pd
 import streamlit as st
 import ask
@@ -32,14 +33,43 @@ FORMAT = {"Orders": "{:,.0f}", "GMV (₹)": "{:,.0f}", "AOV (₹)": "{:,.2f}",
           "Margin per order (₹)": "{:,.2f}", "Repeat rate (%)": "{:.2f}", "On time (%)": "{:.2f}"}
 
 orders = load()
-st.title("Is Zippto’s night delivery paying for itself?")
-st.caption("Cleaned, delivered orders, times in IST. Week 1 starts 3 August 2026; night delivery launched in week 9.")
 
-cities = st.sidebar.multiselect("City", sorted(orders.city.unique()), placeholder="All cities")
-bands = st.sidebar.multiselect("Hour band", list(BANDS), placeholder="All hours")
-first, last = st.sidebar.slider("Weeks", 1, 16, (9, 16))
-groups = st.sidebar.multiselect("Experiment group", list(GROUPS), format_func=GROUPS.get,
-                                placeholder="Both groups")
+DAY, NIGHT, BAD, GOOD = "#3B3A8F", "#E8710A", "#C0392B", "#1E8E5A"
+st.markdown("""<style>
+.block-container{padding-top:3.5rem;max-width:1100px}
+.hero{background:linear-gradient(120deg,#14133A,#3B3A8F);border-radius:16px;padding:24px 28px;margin-bottom:14px}
+.hero h1{color:#fff;font-size:1.9rem;margin:0;padding:0}
+.hero p{color:#E4E4F7;margin:8px 0 0}
+.hero b{color:#FFB454}
+.finding{border-radius:12px;padding:14px 16px;background:#F4F4FB;color:#1F1E3D;border-left:6px solid;min-height:128px;margin-bottom:10px}
+.finding strong{display:block;font-size:1.6rem}
+div[data-testid="stMetric"]{background:#F4F4FB;border-radius:12px}
+div[data-testid="stMetric"] *{color:#1F1E3D}
+</style>""", unsafe_allow_html=True)
+
+def bars(frame, value, label, color):
+    return alt.Chart(frame).mark_bar(cornerRadiusEnd=5).encode(
+        x=alt.X(f"{value}:Q", title=value), y=alt.Y(f"{label}:N", sort="-x", title=None),
+        color=color, tooltip=[label, alt.Tooltip(f"{value}:Q", format=",.2f")])
+st.markdown("""<div class="hero"><h1>🦉 Is Zippto’s night delivery paying for itself?</h1>
+<p><b>Not yet.</b> Restore the delivery fee, and test fewer night stores in Gurugram and Hyderabad.</p></div>""",
+            unsafe_allow_html=True)
+for col, (color, big, text) in zip(st.columns(3), [
+        (BAD, "−₹21.52", "lost on each night order since launch. A day order earns ₹97.17."),
+        (NIGHT, "37% → 0%", "lift in night orders from free delivery, week 1 to week 8."),
+        (DAY, "84%", "of the night loss comes from Gurugram and Hyderabad.")]):
+    col.markdown(f'<div class="finding" style="border-color:{color}"><strong>{big}</strong>{text}</div>',
+                 unsafe_allow_html=True)
+st.caption("Cleaned, delivered orders, times in IST. The three findings cover all data since launch; "
+           "the cards below follow your filters.")
+
+with st.container(border=True):
+    left, middle, right = st.columns(3)
+    cities = left.multiselect("City", sorted(orders.city.unique()), placeholder="All cities")
+    bands = middle.multiselect("Hour band", list(BANDS), placeholder="All hours")
+    groups = right.multiselect("Experiment group", list(GROUPS), format_func=GROUPS.get,
+                               placeholder="Both groups")
+    first, last = st.slider("Weeks (night delivery starts in week 9)", 1, 16, (9, 16))
 
 d = orders[orders.week.between(first, last)]
 if cities:
@@ -52,8 +82,11 @@ if d.empty:
     st.info("No orders match these filters. Night orders start in week 9. "
             "The tabs below that ignore the filters still work.")
 else:
-    for col, (name, value) in zip(st.columns(6), kpis(d).items()):
-        col.metric(name, FORMAT[name].format(value))
+    values = kpis(d)
+    cards = st.columns(3) + st.columns(3)
+    for col, (name, value) in zip(cards, values.items()):
+        text = f"₹{value / 1e7:,.2f} Cr" if name == "GMV (₹)" else FORMAT[name].format(value)
+        col.metric(name, text, border=True)
 
 overview, drill, test, daytime, ahead, chat = st.tabs(
     ["Trends", "Drill down", "Free delivery test", "Night users by day", "Forecast", "Ask the data"])
@@ -64,7 +97,14 @@ with overview:
         d2 = d.assign(night=d.hour.lt(4).map({True: "Night", False: "Day"}))
         trend = pd.DataFrame([{"Week": w, "Part of day": p, metric: kpis(g)[metric]}
                               for (w, p), g in d2.groupby(["week", "night"])])
-        st.line_chart(trend.pivot(index="Week", columns="Part of day", values=metric))
+        lines = alt.Chart(trend).mark_line(point=True, strokeWidth=3).encode(
+            x=alt.X("Week:O", axis=alt.Axis(labelAngle=0)),
+            y=alt.Y(f"{metric}:Q", title=metric),
+            color=alt.Color("Part of day:N", title=None,
+                            scale=alt.Scale(domain=["Day", "Night"], range=["#3B3A8F", "#E8710A"]),
+                            legend=alt.Legend(orient="top")),
+            tooltip=["Week", "Part of day", alt.Tooltip(f"{metric}:Q", format=",.2f")])
+        st.altair_chart(lines.properties(height=340), width="stretch")
         st.caption("Repeat rate is the share of customers with 2 or more orders inside the current selection.")
         st.subheader("By hour band")
         st.dataframe(breakdown(d, "band").style.format(FORMAT))
@@ -74,7 +114,14 @@ with drill:
         st.write("Start with cities, then choose a city, a store and an hour to reach single orders.")
         city = st.selectbox("City to open", ["All"] + sorted(d.city.unique()))
         if city == "All":
-            st.dataframe(breakdown(d, "city").style.format(FORMAT))
+            table = breakdown(d, "city")
+            st.caption("Green bars earn money and red bars lose it. Choose the Night 00-04 hour band above to see night only.")
+            st.altair_chart(bars(table.rename_axis("City").reset_index(), "GMV (₹)", "City",
+                                 alt.value(DAY)), width="stretch")
+            st.altair_chart(bars(table.rename_axis("City").reset_index(), "Margin per order (₹)", "City",
+                                 alt.condition("datum['Margin per order (₹)'] < 0",
+                                               alt.value(BAD), alt.value(GOOD))), width="stretch")
+            st.dataframe(table.style.format(FORMAT))
         else:
             c = d[d.city == city]
             store = st.selectbox("Store to open", ["All"] + sorted(c.store_id.unique()))
@@ -95,7 +142,14 @@ with test:
     st.write("All assigned users since launch. The sidebar filters do not apply to this tab.")
     weekly = pd.read_csv(DATA / "exp_weekly.csv").set_index("week")
     st.subheader("Night orders per user, by week since launch")
-    st.line_chart(weekly[["control", "free"]].rename(columns={"control": "Control", "free": "Free delivery"}))
+    long = (weekly[["control", "free"]].rename(columns={"control": "Control", "free": "Free delivery"})
+            .reset_index().melt("week", var_name="Group", value_name="Night orders per user"))
+    st.altair_chart(alt.Chart(long).mark_line(point=True, strokeWidth=3).encode(
+        x=alt.X("week:O", title="Week since launch", axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("Night orders per user:Q", scale=alt.Scale(zero=False)),
+        color=alt.Color("Group:N", title=None, legend=alt.Legend(orient="top"),
+                        scale=alt.Scale(domain=["Control", "Free delivery"], range=[DAY, NIGHT])),
+        tooltip=["week", "Group", alt.Tooltip("Night orders per user:Q", format=".4f")]), width="stretch")
     st.caption("The extra orders from free delivery fade to nothing by week 8.")
     st.subheader("Effect of free delivery, with 95% intervals")
     cols = ["metric", "control", "free", "diff", "low", "high", "p"]
@@ -119,7 +173,12 @@ with ahead:
     st.write("Night orders for the 4 weeks after the data ends (23 November to 20 December 2026), "
              "using the last 4 weeks' average by weekday. Sidebar filters do not apply.")
     f = pd.read_csv(DATA / "forecast.csv", parse_dates=["date"]).set_index("date")
-    st.line_chart(f[["Total", "low", "high"]].rename(columns={"low": "Lower range", "high": "Upper range"}))
+    base = alt.Chart(f.reset_index()).encode(x=alt.X("date:T", title=None))
+    area = base.mark_area(opacity=0.25, color=NIGHT).encode(
+        y=alt.Y("low:Q", title="Night orders per day", scale=alt.Scale(zero=False)), y2="high:Q")
+    line = base.mark_line(color=NIGHT, strokeWidth=3).encode(
+        y="Total:Q", tooltip=["date:T", alt.Tooltip("Total:Q", format=",.0f")])
+    st.altair_chart(area + line, width="stretch")
     st.dataframe(f.groupby((f.index - f.index[0]).days // 7 + 1)[
         ["Bengaluru", "Gurugram", "Hyderabad", "Mumbai", "Total"]].sum().rename_axis("Week ahead").style.format("{:,.0f}"))
     st.subheader("How the method was chosen")
