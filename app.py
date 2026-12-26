@@ -45,6 +45,25 @@ st.markdown("""<style>
 .finding strong{display:block;font-size:1.6rem}
 div[data-testid="stMetric"]{background:#F4F4FB;border-radius:12px}
 div[data-testid="stMetric"] *{color:#1F1E3D}
+
+.stApp{background:linear-gradient(180deg,#EEF0FF 0,#FFF8F1 45%,#FFFFFF 100%)}
+header[data-testid="stHeader"]{background:transparent}
+.hero{background:linear-gradient(120deg,#14133A,#3B3A8F,#6A3FA0,#14133A);background-size:300% 300%;
+      box-shadow:0 12px 30px rgba(59,58,143,.28);animation:flow 14s ease infinite, rise .6s ease both}
+.finding{box-shadow:0 4px 14px rgba(31,30,61,.08);animation:rise .7s ease both;transition:transform .2s, box-shadow .2s}
+.finding:hover,div[data-testid="stMetric"]:hover{transform:translateY(-4px);box-shadow:0 12px 24px rgba(31,30,61,.16)}
+div[data-testid="stMetric"]{background:#fff;border-top:4px solid #3B3A8F;transition:transform .2s, box-shadow .2s;animation:rise .8s ease both}
+div[data-testid="stColumn"]:nth-of-type(2) .finding{animation-delay:.12s}
+div[data-testid="stColumn"]:nth-of-type(3) .finding{animation-delay:.24s}
+div[data-testid="stColumn"]:nth-of-type(2) div[data-testid="stMetric"]{border-top-color:#E8710A}
+div[data-testid="stColumn"]:nth-of-type(3) div[data-testid="stMetric"]{border-top-color:#1E8E5A}
+[role="tab"]{padding:8px 14px;border-radius:999px;transition:background .2s}
+[role="tab"]:hover{background:#E4E4F7}
+[role="tab"][aria-selected="true"]{background:#3B3A8F}
+[role="tab"][aria-selected="true"] *{color:#fff}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes flow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>""", unsafe_allow_html=True)
 
 def bars(frame, value, label, color):
