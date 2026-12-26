@@ -3,7 +3,7 @@
 **Finding:** since launch, a night order loses ₹21.52 while a day order contributes ₹97.17.
 
 - Report: [report/Zippto_Night_Owl_report.pdf](report/Zippto_Night_Owl_report.pdf)
-- Live dashboard: [STREAMLIT_LINK](https://zippto-night-owl-o2xpjxmiawi5ymnrarkajf.streamlit.app/)
+- Live dashboard: [Open the dashboard](https://zippto-night-owl-o2xpjxmiawi5ymnrarkajf.streamlit.app/)
 - SQL (cleaning and all 12 answers): [sql/zippto_night_owl.sql](sql/zippto_night_owl.sql)
 - Answer table: [zippto_night_owl_answers.xlsx](zippto_night_owl_answers.xlsx)
 
