@@ -1,9 +1,12 @@
 """Zippto night delivery dashboard. Run: streamlit run app.py"""
 from pathlib import Path
 import datetime
+import io
 import altair as alt
 import pandas as pd
 import streamlit as st
+from openpyxl.chart import BarChart, LineChart, Reference
+from openpyxl.styles import Font
 import ask
 
 DATA = Path(__file__).parent / "data"
@@ -106,6 +109,64 @@ else:
     for col, (name, value) in zip(cards, values.items()):
         text = f"₹{value / 1e7:,.2f} Cr" if name == "GMV (₹)" else FORMAT[name].format(value)
         col.metric(name, text, border=True)
+
+def add_dashboard(book):
+    """A first sheet of native Excel charts drawn from the summary sheets."""
+    page = book.create_sheet("Dashboard", 0)
+    book.active = 0
+    page.sheet_properties.pageSetUpPr.fitToPage = True
+    page.page_setup.fitToHeight = 0
+    page["A1"] = "Zippto night delivery: charts for the selected filters"
+    page["A1"].font = Font(bold=True, size=16, color="3B3A8F")
+    charts = [("by_city", "GMV (₹)", "GMV by city", BarChart), ("by_city", "Margin per order (₹)", "Margin per order by city", BarChart),
+              ("by_week", "Orders", "Orders by week", LineChart), ("by_week", "Margin per order (₹)", "Margin per order by week", LineChart),
+              ("by_hour_band", "Orders", "Orders by hour band", BarChart), ("by_hour_band", "Margin per order (₹)", "Margin per order by hour band", BarChart),
+              ("by_week", "On time (%)", "On time % by week", LineChart), ("by_week", "AOV (₹)", "AOV by week", LineChart)]
+    for i, (name, measure, title, kind) in enumerate(charts):
+        sheet = book[name]
+        column = [c.value for c in sheet[1]].index(measure) + 1
+        chart = kind()
+        chart.title, chart.width, chart.height, chart.legend = title, 16, 7.5, None
+        chart.add_data(Reference(sheet, min_col=column, min_row=1, max_row=sheet.max_row), titles_from_data=True)
+        chart.set_categories(Reference(sheet, min_col=1, min_row=2, max_row=sheet.max_row))
+        chart.x_axis.delete = chart.y_axis.delete = False
+        series = chart.series[0]
+        series.graphicalProperties.line.solidFill = "3B3A8F"
+        if kind is LineChart:
+            series.smooth = False
+            series.graphicalProperties.line.width = 32000
+        else:
+            series.graphicalProperties.solidFill = "3B3A8F"
+        # start at zero unless there are losses, so small changes are not exaggerated
+        values = [sheet.cell(r, column).value for r in range(2, sheet.max_row + 1)]
+        if min(values) >= 0:
+            chart.y_axis.scaling.min = 0
+        page.add_chart(chart, f"{'A' if i % 2 == 0 else 'K'}{3 + (i // 2) * 16}")
+
+def excel_pack(x):
+    """Summary tables for the current selection, one flat table per sheet, ready for Power BI."""
+    buffer = io.BytesIO()
+    detail = (x.assign(margin=x.before_store - x.store_cost)
+              .groupby(["week", "city", "store_id", "band", "grp"], as_index=False)
+              .agg(orders=("gmv", "size"), gmv=("gmv", "sum"), refund=("refund", "sum"),
+                   margin=("margin", "sum"), on_time_orders=("on_time", "sum")))
+    with pd.ExcelWriter(buffer, engine="openpyxl") as book:
+        detail.to_excel(book, sheet_name="data", index=False)
+        for name, column in [("by_city", "city"), ("by_week", "week"), ("by_hour_band", "band")]:
+            breakdown(x, column).rename_axis(column).reset_index().to_excel(book, sheet_name=name, index=False)
+        add_dashboard(book.book)
+    return buffer.getvalue()
+
+left, right = st.columns(2)
+report = Path(__file__).parent / "report" / "Zippto_Night_Owl_report.pdf"
+if report.exists():
+    left.download_button("📄 Download full report (PDF)", report.read_bytes(), report.name,
+                         "application/pdf", width="stretch")
+if not d.empty:
+    right.download_button("📊 Download Excel with charts", lambda: excel_pack(d),
+                          "zippto_night_delivery.xlsx",
+                          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                          width="stretch")
 
 overview, drill, test, daytime, ahead, chat = st.tabs(
     ["Trends", "Drill down", "Free delivery test", "Night users by day", "Forecast", "Ask the data"])
